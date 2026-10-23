@@ -8,6 +8,7 @@ const DEVICE_WIDTH = 480
 // audio-files sends the saved files to the phone and clears them.
 const ENTRIES = [
   { name: '⏺ Record', url: 'page/audio-note' },
+  { name: '⏰ Reminder', url: 'page/audio-note', params: JSON.stringify({ kind: 'reminder' }) },
   { name: '📁 File manager', url: 'page/audio-files' },
 ]
 
@@ -57,7 +58,7 @@ Page({
       data_type_config: [{ start: 0, end: ENTRIES.length - 1, type_id: 1 }],
       data_type_config_count: 1,
       item_click_func: (list, index) => {
-        push({ url: ENTRIES[index].url })
+        push({ url: ENTRIES[index].url, params: ENTRIES[index].params })
       },
     })
   },

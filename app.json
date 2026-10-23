@@ -19,12 +19,12 @@
       "minVersion": "4.0"
     }
   },
-  "permissions": ["ble", "device:os.media", "device:os.mic"],
+  "permissions": ["ble", "device:os.media", "device:os.mic", "device:os.alarm"],
   "targets": {
     "active-max": {
       "module": {
         "page": {
-          "pages": ["page/index", "page/beer", "page/chores", "page/chore", "page/audio-notes", "page/audio-note", "page/audio-files"]
+          "pages": ["page/index", "page/beer", "page/chores", "page/chore", "page/audio-notes", "page/audio-note", "page/audio-files", "page/reminder-alert"]
         },
         "app-side": {
           "path": "app-side/index"

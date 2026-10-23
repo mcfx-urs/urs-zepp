@@ -4,6 +4,7 @@ import { readdirSync, readFileSync, statSync, rmSync } from '@zos/fs'
 import * as display from '@zos/display'
 import { BasePage } from '@zeppos/zml/base-page'
 import { RELAY_TOKEN } from '../utils/relay-token'
+import { base64FromBytes } from '../utils/audio-upload'
 
 const DEVICE_WIDTH = 480
 
@@ -30,36 +31,6 @@ const UPLOAD_WATCHDOG_MS = 90000
 // Keep the screen awake for the whole upload run: a display timeout
 // suspends the page and drops the BLE link mid-transfer.
 const SCREEN_HOLD_MS = 10 * 60 * 1000
-
-// Encode this many input bytes per tick, yielding between slices so a large
-// note never blocks the UI. Multiple of 3 to keep base64 groups aligned.
-const B64_SLICE_BYTES = 6144
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-
-function base64FromBytes(bytes, onDone) {
-  const parts = []
-  let i = 0
-  const step = () => {
-    const end = Math.min(bytes.length, i + B64_SLICE_BYTES)
-    const buf = []
-    for (; i < end; i += 3) {
-      const b0 = bytes[i]
-      const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0
-      const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0
-      buf.push(B64[b0 >> 2])
-      buf.push(B64[((b0 & 3) << 4) | (b1 >> 4)])
-      buf.push(i + 1 < bytes.length ? B64[((b1 & 15) << 2) | (b2 >> 6)] : '=')
-      buf.push(i + 2 < bytes.length ? B64[b2 & 63] : '=')
-    }
-    parts.push(buf.join(''))
-    if (i < bytes.length) {
-      setTimeout(step, 0)
-    } else {
-      onDone(parts.join(''))
-    }
-  }
-  step()
-}
 
 function listNotes() {
   let names = []

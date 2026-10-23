@@ -5,6 +5,8 @@ import { setInterval, clearInterval, setTimeout, clearTimeout } from '@zos/timer
 import { statSync } from '@zos/fs'
 import * as display from '@zos/display'
 import { BasePage } from '@zeppos/zml/base-page'
+import { sendAudioFile } from '../utils/audio-upload'
+import { setReminderAlarm } from '../utils/reminder-alarm'
 
 const DEVICE_WIDTH = 480
 
@@ -62,8 +64,26 @@ function fileSize(rel) {
   return -1
 }
 
+// Reason codes the backend gives for a memo it could not make a reminder of.
+const REMINDER_FAILURES = {
+  no_time: 'No time heard',
+  no_content: 'No text heard',
+  time_in_past: 'That time has passed',
+}
+
 Page(
   BasePage({
+    // A reminder memo (params.kind 'reminder') is sent to the phone right
+    // after recording; the answer carries the time the watch alerts at.
+    onInit(params) {
+      this.reminderMode = false
+      try {
+        this.reminderMode = JSON.parse(params).kind === 'reminder'
+      } catch (e) {
+        // no params: a plain recording
+      }
+    },
+
     build() {
       this.recording = false
       this.elapsed = 0
@@ -82,7 +102,7 @@ Page(
         y: 50,
         w: DEVICE_WIDTH,
         h: 56,
-        text: 'Record',
+        text: this.reminderMode ? 'Reminder' : 'Record',
         text_size: 32,
         align_h: align.CENTER_H,
         align_v: align.CENTER_V,
@@ -264,7 +284,11 @@ Page(
     waitForFile(attempt) {
       const size = fileSize(this.paths.rel)
       if (size > 0) {
-        this.setStatus(`Saved ✓ · ${size} B — send it from File manager`)
+        if (this.reminderMode) {
+          this.sendReminder()
+        } else {
+          this.setStatus(`Saved ✓ · ${size} B — send it from File manager`)
+        }
         return
       }
       if (attempt >= FILE_POLL_MAX) {
@@ -272,6 +296,37 @@ Page(
         return
       }
       setTimeout(() => this.waitForFile(attempt + 1), FILE_POLL_MS)
+    },
+
+    // Sends the memo to the phone and, on success, sets the watch alarm for
+    // the time the backend heard in it. A memo that did not get through
+    // stays on the watch for the File manager.
+    sendReminder() {
+      this.setStatus('Sending…')
+      const recordedAtMillis = /^note-(\d+)\.opus$/.exec(this.paths.rel)[1]
+      sendAudioFile(this, {
+        rel: this.paths.rel,
+        recordedAtMillis,
+        kind: 'reminder',
+        onProgress: (done, total) => this.setStatus(total > 1 ? `Sending ${done}/${total}…` : 'Sending…'),
+        onDone: ({ ok, reply }) => this.onReminderSent(ok, reply),
+      })
+    },
+
+    onReminderSent(ok, reply) {
+      if (!ok || !reply) {
+        this.setStatus('Not sent — try the File manager')
+        return
+      }
+      if (reply.status === 'ok') {
+        const alarmId = setReminderAlarm(reply.remindAtEpochSeconds, reply.text)
+        const when = String(reply.remindAt).slice(0, 16)
+        this.setStatus(alarmId ? `${reply.text}\n${when}` : `${reply.text}\n${when}\nNo watch alarm`)
+      } else if (reply.status === 'queued') {
+        this.setStatus('Queued — the phone will alert')
+      } else {
+        this.setStatus(REMINDER_FAILURES[reply.reason] || 'Reminder failed')
+      }
     },
 
     // --- ring mode -------------------------------------------------------

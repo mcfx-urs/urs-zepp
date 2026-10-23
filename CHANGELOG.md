@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Reminder memos: record a spoken reminder, send it to the phone and set a watch alarm for the time heard in it; the alarm opens a page with the text, vibration, Done and a 10 minute snooze (#11).
+
 ## [1.0.0] - 2026-09-15
 
 ### Added
