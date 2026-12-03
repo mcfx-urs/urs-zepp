@@ -1,43 +1,18 @@
 import { createWidget, widget, align, deleteWidget } from '@zos/ui'
 import { push } from '@zos/router'
 import { BasePage } from '@zeppos/zml/base-page'
-import { RELAY_TOKEN } from '../utils/relay-token'
+import { loadMenu, refreshMenu } from '../utils/chore-menu'
+import { createNameList } from '../utils/name-list'
 
 const DEVICE_WIDTH = 480
 
-// Same loopback relay as page/chore.js — the Zepp App side-service does the
-// real fetch, so 127.0.0.1 reaches urs-android without the backend tunnel.
-const RELAY_BASE_URL = 'http://127.0.0.1:8787'
-const CHORE_TYPES_ENDPOINT = `${RELAY_BASE_URL}/api/watch/chore-types`
-
-// One row per chore type; the relay returns [{ typeId, name }, …].
-const LIST_ITEM_CONFIG = [
-  {
-    type_id: 1,
-    item_height: 100,
-    item_bg_color: 0x1f1f1f,
-    item_bg_radius: 16,
-    text_view: [
-      {
-        x: 40,
-        y: 0,
-        w: DEVICE_WIDTH - 80,
-        h: 100,
-        key: 'name',
-        color: 0xffffff,
-        text_size: 32,
-      },
-    ],
-    text_view_count: 1,
-    image_view_count: 0,
-  },
-]
-
+// First level of the chore menu: one row per domain. The menu is shown from
+// the watch's storage at once and revalidated in the background on every
+// open; without a stored menu the page waits for the relay.
 Page(
   BasePage({
     build() {
       this.inFlight = false
-      this.types = []
       this.listWidget = null
       this.retryButton = null
 
@@ -64,75 +39,53 @@ Page(
         align_v: align.CENTER_V,
       })
 
-      this.loadTypes()
+      const cached = loadMenu()
+      if (cached) {
+        this.render(cached)
+      }
+      this.revalidate()
     },
 
-    loadTypes() {
+    revalidate() {
       if (this.inFlight) {
         return
       }
       this.inFlight = true
-      this.statusWidget.text = 'Loading…'
+      const hasMenu = !!loadMenu()
+      if (!hasMenu) {
+        this.statusWidget.text = 'Loading…'
+      }
       if (this.retryButton) {
         deleteWidget(this.retryButton)
         this.retryButton = null
       }
 
-      this.httpRequest({
-        method: 'GET',
-        url: CHORE_TYPES_ENDPOINT,
-        headers: { 'x-relay-token': RELAY_TOKEN },
+      refreshMenu(this, (result) => {
+        this.inFlight = false
+        if (result.status === 'changed') {
+          this.render(result.menu)
+        } else if (result.status === 'failed' && !hasMenu) {
+          // With a stored menu a failed check keeps it silently.
+          this.showError(result.message)
+        }
       })
-        .then((res) => {
-          this.inFlight = false
-          // zml's httpRequest resolves for any completed HTTP response, not
-          // just 2xx — the status must be checked explicitly.
-          if (!res || res.status < 200 || res.status >= 300) {
-            this.showError(`Failed (${res && res.status}) — check phone`)
-            return
-          }
-          let types
-          try {
-            types = typeof res.body === 'string' ? JSON.parse(res.body) : res.body
-          } catch (e) {
-            this.showError('Bad response — check phone')
-            return
-          }
-          if (!Array.isArray(types) || types.length === 0) {
-            this.statusWidget.text = 'No chores configured'
-            return
-          }
-          this.renderList(types)
-        })
-        .catch(() => {
-          this.inFlight = false
-          this.showError('Failed — check phone')
-        })
     },
 
-    renderList(types) {
-      this.types = types
+    render(menu) {
+      if (this.listWidget) {
+        deleteWidget(this.listWidget)
+        this.listWidget = null
+      }
+      if (menu.domains.length === 0) {
+        this.statusWidget.text = 'No chores configured'
+        return
+      }
       this.statusWidget.text = ''
-
-      this.listWidget = createWidget(widget.SCROLL_LIST, {
-        x: 0,
-        y: 120,
-        w: DEVICE_WIDTH,
-        h: 360,
-        item_space: 12,
-        item_config: LIST_ITEM_CONFIG,
-        item_config_count: 1,
-        data_array: types,
-        data_count: types.length,
-        data_type_config: [{ start: 0, end: types.length - 1, type_id: 1 }],
-        data_type_config_count: 1,
-        item_click_func: (list, index) => {
-          const type = this.types[index]
-          push({
-            url: 'page/chore',
-            params: JSON.stringify({ typeId: type.typeId, name: type.name }),
-          })
-        },
+      this.listWidget = createNameList(menu.domains, (domain) => {
+        push({
+          url: 'page/chore-domain',
+          params: JSON.stringify({ domainId: domain.domainId }),
+        })
       })
     },
 
@@ -148,7 +101,7 @@ Page(
         press_color: 0x1b5e20,
         text: 'Retry',
         text_size: 30,
-        click_func: () => this.loadTypes(),
+        click_func: () => this.revalidate(),
       })
     },
   }),

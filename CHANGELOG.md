@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Reminder memos: record a spoken reminder, send it to the phone and set a watch alarm for the time heard in it; the alarm opens a page with the text, vibration, Done and a 10 minute snooze (#11).
 
+### Changed
+
+- Chores menu grouped by domain (Chores → domain → chore type), stored on the watch and shown at once, refreshed in the background on every open (#12).
+- Beer and chore taps are stored in a queue on the watch and confirmed at once; the queue is sent right away and on every app open until the phone confirms each entry, the main menu shows the pending count (#12).
+
 ## [1.0.0] - 2026-09-15
 
 ### Added
